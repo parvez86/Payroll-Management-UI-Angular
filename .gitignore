@@ -1,0 +1,153 @@
+# =============================================================================
+# PAYROLL MANAGEMENT SYSTEM - ROOT LEVEL .GITIGNORE
+# =============================================================================
+# 
+# This root .gitignore handles:
+# 1. Root-level files and directories
+# 2. Common patterns that apply to the entire project
+# 3. Ensures child .gitignore files work properly for their specific needs
+#
+# Angular project uses single .gitignore at root
+# =============================================================================
+
+# =============================================================================
+# ROOT LEVEL FILES
+# =============================================================================
+
+# Root level dependencies (if any)
+node_modules/
+
+# Root level logs
+*.log
+logs/
+
+# Build outputs
+dist/
+build/
+
+# Angular
+.angular/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Root level environment files
+.env
+.env.local
+.env.production
+.env.staging
+
+# Temporary files at root
+*.tmp
+*.temp
+.temp/
+
+# Compressed files
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# =============================================================================  
+# PROJECT-WIDE PATTERNS
+# =============================================================================
+
+# IDE files (project-wide)
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# OS files (project-wide)
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Coverage
+coverage/
+
+# Cache
+.cache/
+.eslintcache
+
+# Security & secrets (project-wide)
+*.pem
+*.key
+*.crt
+*.p12
+*.jks
+secrets/
+credentials/
+
+# =============================================================================
+# DEPLOYMENT & INFRASTRUCTURE
+# =============================================================================
+
+# Deployment platforms
+.vercel/
+.netlify/
+heroku.yml
+
+# Docker (if at root level)
+docker-compose.override.yml
+.docker/
+
+# Documentation builds
+docs/build/
+docs/dist/
+
+# =============================================================================
+# This allows each component to manage its own ignore patterns
+# while this root file handles project-wide concerns.
+
+# Don't ignore child .gitignore files
+!*/.gitignore
+
+# Keep important project structure
+!docs/
+!*/docs/
+!*.md
+!*/README.md
+!LICENSE
+
+# =============================================================================
+# AI ASSISTANT GUIDELINES (KEEP THESE)
+# =============================================================================
+# These directories contain AI assistant configuration files
+# They should be committed to help AI understand project structure
+
+# Keep AI assistant directories at root
+!.github/
+!.vscode/
+
+# Keep AI assistant directories in subdirectories
+!*/.claude/
+!*/.cursor/
+!*/.gemini/
+!*/.github/
+!*/.junie/
+!*/.vscode/
+!*/.windsurf/
+
+# Angular specific - keep AI guidelines
+!payroll-angular/.claude/
+!payroll-angular/.cursor/
+!payroll-angular/.gemini/
+!payroll-angular/.github/
+!payroll-angular/.junie/
+!payroll-angular/.vscode/
+!payroll-angular/.windsurf/
+!payroll-angular/AGENTS.md
+!payroll-angular/package-lock.json
