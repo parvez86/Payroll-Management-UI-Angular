@@ -1,0 +1,73 @@
+<div class="dashboard-container">
+  <header class="app-header">
+    <h1 class="app-title">💵 Payroll Management System</h1>
+    <div class="header-actions">
+      @if (isAdmin()) {
+        <div class="company-selector">
+          <label class="selector-label">🏢</label>
+          <select 
+            [value]="companySelection.selectedCompanyId()" 
+            (change)="onCompanyChange($any($event.target).value)"
+            class="company-select">
+            <option value="">All</option>
+            @for (company of companies(); track company.id) {
+              <option [value]="company.id">{{ company.name }}</option>
+            }
+          </select>
+        </div>
+      }
+      <div class="company-balance" [class.negative]="getCurrentBalance() < 0" [title]="balanceTooltip()">
+        {{ getHeaderBalanceLabel() }}: {{ getHeaderBalance() }}
+      </div>
+      <div class="user-info">
+        👤 {{ userProfile()?.user?.username }}
+        @if (userContext.userRole()) {
+          <span class="role-badge role-{{ userContext.userRole()?.toLowerCase() }}">
+            {{ userContext.userRole() }}
+          </span>
+        }
+      </div>
+      <button (click)="logout()" class="logout-button">🚪 Logout</button>
+    </div>
+  </header>
+
+  <div class="status-banner">
+    ✅ <strong>System Connected!</strong> Employee management system active
+  </div>
+
+  @if (userContext.userRole()) {
+    <div class="role-info-banner">
+      <span class="info-icon">ℹ️</span>
+      <span class="info-text">{{ getRoleDescription() }}</span>
+    </div>
+  }
+
+  <nav class="nav-tabs">
+    <a routerLink="/dashboard/employees" routerLinkActive="active" class="nav-tab">
+      👥 Employees
+    </a>
+    <a routerLink="/dashboard/payroll" routerLinkActive="active" class="nav-tab">
+      💰 Payroll
+    </a>
+    <a 
+      [routerLink]="isEmployee() ? '/dashboard/my-account' : '/dashboard/company'" 
+      routerLinkActive="active" 
+      class="nav-tab">
+      @if (isEmployee()) {
+        💳 My Account
+      } @else {
+        🏢 Company Account
+      }
+    </a>
+    <a routerLink="/dashboard/transactions" routerLinkActive="active" class="nav-tab">
+      📊 Transactions
+    </a>
+  </nav>
+
+  <div class="dashboard-content">
+    <router-outlet></router-outlet>
+  </div>
+</div>
+
+<app-toast-message [message]="message()" (close)="clearMessage()" />
+<app-loading-spinner [loading]="loading()" message="Loading..." />

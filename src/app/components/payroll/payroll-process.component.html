@@ -1,0 +1,280 @@
+<div class="payroll-container">
+  <h2 class="section-title">💰 Payroll Processing</h2>
+
+  <!-- Payroll Processing Card: hidden for EMPLOYEE role -->
+  @if (!isEmployeeUser()) {
+  <div class="payroll-card">
+    <div class="payroll-card-header">⚙️ Payroll Processing</div>
+    <div class="payroll-card-body">
+      @if (isAdmin() && isAllCompaniesSelected()) {
+        <div style="background:#fff3cd;border:1px solid #ffeeba;padding:12px 16px;border-radius:8px;margin-bottom:16px;font-size:14px;color:#856404;display:flex;align-items:center;gap:8px;">
+          <span>
+            🌐 Please select a specific company from the header to enable payroll batch creation and processing.
+          </span>
+        </div>
+      }
+      <div class="payroll-input-group">
+        <label for="basicSalary" class="payroll-label">Grade 6 Basic Salary (BDT)</label>
+        <input
+          id="basicSalary"
+          type="number"
+          class="payroll-input"
+          [ngModel]="grade6Basic()"
+          (ngModelChange)="grade6Basic.set(+$event)"
+          min="10000"
+        />
+      </div>
+      <div class="payroll-actions">
+        <button (click)="calculateSalaries()" class="pay-btn primary" [disabled]="isAllCompaniesSelected() || loading() || (batchStatus() === 'PENDING' || batchStatus() === 'PROCESSING' || batchStatus() === 'PARTIALLY_COMPLETED')" [title]="isAllCompaniesSelected() ? 'Select a specific company in header' : (batchStatus() === 'PENDING' || batchStatus() === 'PROCESSING') ? 'Complete or cancel current batch first' : 'Create new payroll batch'">📝 Create Payroll</button>
+        <button (click)="processPayroll()" class="pay-btn success" [disabled]="loading() || isAllCompaniesSelected() || !companySelection.selectedCompanyId() || (batchStatus() !== 'PENDING' && batchStatus() !== 'PROCESSING')">💸 Process Payroll</button>
+        @if (paymentStatus().requiredTopUp > 0) {
+          <button (click)="openTopUpModal()" class="pay-btn warning">⚠️ Top Up Required</button>
+        }
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- Salary Sheet Overview Header -->
+  <div class="salary-sheet-header">
+    <h3 class="sheet-title">💰 Salary Sheet Overview</h3>
+  </div>
+
+  <!-- Role-Based Salary Overview Cards -->
+  <div class="salary-overview" [class.grid-4]="isEmployeeUser()">
+    @for (metric of overviewMetrics(); track metric.label) {
+      <div class="overview-card" 
+           [class.pay-amount]="metric.color === 'yellow'" 
+           [class.paid-amount]="metric.color === 'green'"
+           [class.company-balance]="metric.color === 'purple'">
+        <div class="card-label">{{ metric.label }}</div>
+        <div class="card-value" 
+             [class.green]="metric.color === 'green'" 
+             [class.danger]="metric.danger">
+          {{ formatCurrency(metric.value) }}
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- Batch Information -->
+  <div class="batch-info-card-modern">
+    <div class="batch-info-grid">
+      <div class="batch-info-item">
+        <div class="batch-info-label">
+          <span class="batch-icon">🏢</span>
+          Company
+        </div>
+        <div class="batch-info-value">{{ companyName() || 'N/A' }}</div>
+      </div>
+      <div class="batch-info-item">
+        <div class="batch-info-label">
+          <span class="batch-icon">🆔</span>
+          Batch ID
+        </div>
+        <div class="batch-info-value">{{ batchId() || 'N/A' }}</div>
+      </div>
+      <div class="batch-info-item">
+        <div class="batch-info-label">
+          <span class="batch-icon">📋</span>
+          Batch Name
+        </div>
+        <div class="batch-info-value">{{ batchName() || 'N/A' }}</div>
+      </div>
+      <div class="batch-info-item">
+        <div class="batch-info-label">
+          <span class="batch-icon">📊</span>
+          Status
+        </div>
+        <div class="batch-info-value">
+          @if (batchStatus()) {
+            <span class="batch-status-pill" 
+                  [class.completed]="batchStatus() === 'COMPLETED' || batchStatus() === 'PARTIALLY_COMPLETED'" 
+                  [class.pending]="batchStatus() === 'PENDING' || batchStatus() === 'PROCESSING'">
+              {{ batchStatus() }}
+            </span>
+          } @else {
+            <span class="batch-info-na">N/A</span>
+          }
+        </div>
+      </div>
+      <div class="batch-info-item">
+        <div class="batch-info-label">
+          <span class="batch-icon">📅</span>
+          Payroll Month
+        </div>
+        <div class="batch-info-value">{{ payrollMonth() || 'N/A' }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Salary Sheet -->
+  <div class="table-wrapper">
+    <div class="table-container">
+      <table class="salary-table">
+      <thead class="table-header">
+        <tr>
+          <th class="table-cell">Name (ID)</th>
+          <th class="table-cell text-center">Account Number</th>
+          <th class="table-cell text-center">Grade</th>
+          <th class="table-cell text-right">Basic</th>
+          <th class="table-cell text-right">HRA (20%)</th>
+          <th class="table-cell text-right">Medical (15%)</th>
+          <th class="table-cell text-right">Gross Salary</th>
+          <th class="table-cell text-center">Net Amount</th>
+          <th class="table-cell text-center">Status</th>
+        </tr>
+      </thead>
+      <tbody class="table-body">
+        @if (employeesWithSalaries().length === 0 && !loading()) {
+          <tr>
+            <td colspan="9" class="empty-state-cell">
+              <div class="empty-state">
+                <div class="empty-icon">💰</div>
+                @if (!batchData()) {
+                  <h3 class="empty-title">No Payroll Batch</h3>
+                  @if (canProcessPayroll()) {
+                    <p class="empty-text">Create a new payroll batch to start processing salaries.</p>
+                    <button (click)="calculateSalaries()" class="btn-create-batch" 
+                            [disabled]="loading() || employees().length === 0">
+                      📝 Create Payroll Batch
+                    </button>
+                  } @else {
+                    <p class="empty-text">No payroll has been processed yet. Check back later.</p>
+                  }
+                } @else {
+                  <h3 class="empty-title">No Employees Found</h3>
+                  <p class="empty-text">No employees match the current criteria.</p>
+                }
+              </div>
+            </td>
+          </tr>
+        }
+        @for (emp of paginatedEmployees(); track emp.id) {
+          <tr [class.paid-row]="emp.salary?.isPaid">
+            <td class="table-cell">
+              <div class="employee-info">
+                <div class="employee-name">{{ emp.name }}</div>
+                <div class="employee-id">ID: {{ emp.code }}</div>
+              </div>
+            </td>
+            <td class="table-cell text-center">
+              <span class="account-number">{{ emp.account.accountNumber || 'N/A' }}</span>
+            </td>
+            <td class="table-cell text-center">
+              <span class="grade-badge">G{{ emp.grade.rank }}</span>
+            </td>
+            <td class="table-cell text-right">{{ formatCurrency(emp.salary?.basic || 0) }}</td>
+            <td class="table-cell text-right">{{ formatCurrency(emp.salary?.houseRent || 0) }}</td>
+            <td class="table-cell text-right">{{ formatCurrency(emp.salary?.medicalAllowance || 0) }}</td>
+            <td class="table-cell text-right">
+              <span class="salary-amount">{{ formatCurrency(emp.salary?.gross || 0) }}</span>
+            </td>
+            <td class="table-cell text-center">
+              <span class="salary-amount net-amount">{{ formatCurrency(emp.salary?.gross || 0) }}</span>
+            </td>
+            <td class="table-cell text-center">
+              <span class="status-badge" [class.paid]="emp.salary?.isPaid" [class.pending]="!emp.salary?.isPaid">
+                {{ emp.salary?.isPaid ? '✅ Paid' : '⏳ Pending' }}
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+      </table>
+    </div>
+
+      <!-- Pagination Controls -->
+    <div class="pagination">
+        <div class="pagination-info">
+          <label>Rows per page:</label>
+          <select 
+            [ngModel]="pageSize()" 
+            (ngModelChange)="setPageSize($event)"
+            class="page-size-select">
+            <option [value]="5">5</option>
+            <option [value]="10">10</option>
+            <option [value]="20">20</option>
+          </select>
+        </div>
+      
+        <div class="pagination-controls">
+          <button (click)="setPage(0)" [disabled]="currentPage() === 0" class="page-btn">
+            ⏮ First
+          </button>
+          <button (click)="setPage(currentPage() - 1)" [disabled]="currentPage() === 0" class="page-btn">
+            ← Prev
+          </button>
+          <button (click)="setPage(0)" [class.active]="currentPage() === 0" class="page-number">1</button>
+          @if (totalPages() > 1) {
+            <button (click)="setPage(1)" [class.active]="currentPage() === 1" class="page-number">2</button>
+          }
+          @if (totalPages() > 2) {
+            <button (click)="setPage(2)" [class.active]="currentPage() === 2" class="page-number">3</button>
+          }
+          <button (click)="setPage(currentPage() + 1)" [disabled]="currentPage() >= totalPages() - 1" class="page-btn">
+            Next →
+          </button>
+          <button (click)="setPage(totalPages() - 1)" [disabled]="currentPage() >= totalPages() - 1" class="page-btn">
+            Last ⏭
+          </button>
+        </div>
+      
+        <div class="pagination-summary">
+          Page {{ currentPage() + 1 }} of {{ totalPages() }} ({{ (employeesWithSalaries() || []).length }} total)
+        </div>
+    </div>
+  </div>
+
+  <!-- Top-up Modal (Enhanced - matching React TopUpModal) -->
+  @if (isTopUpModalOpen()) {
+    <div class="modal-overlay" (click)="closeTopUpModal()">
+      <div class="modal-content insufficient-funds-modal" (click)="$event.stopPropagation()">
+        <div class="modal-header insufficient-funds-header">
+          <h3 class="modal-title">⚠️ Insufficient Funds</h3>
+          <button (click)="closeTopUpModal()" class="close-btn" [disabled]="loading()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="insufficient-funds-info">
+            <div class="balance-info">
+              <p><strong>Current Balance:</strong> <span class="current-balance">{{ formatCurrency(companyBalance()) }}</span></p>
+              <p><strong>Total Payroll:</strong> <span class="required-amount">{{ formatCurrency((batchData()?.totalAmount?.amount) ?? 0) }}</span></p>
+              <p><strong>Already Paid:</strong> <span class="paid-amount">{{ formatCurrency((batchData()?.executedAmount?.amount) ?? 0) }}</span></p>
+              <p><strong>Minimum Top-up:</strong> <span class="minimum-topup">{{ formatCurrency(paymentStatus().requiredTopUp) }}</span></p>
+            </div>
+            
+            <div class="warning-message">
+              <p>💰 The company account doesn't have sufficient funds to complete this payroll transfer.</p>
+              <p>Please add funds to continue with the payment process.</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Top-up Amount (BDT) *</label>
+            <input 
+              type="number" 
+              class="form-input topup-amount-input"
+              [ngModel]="topUpAmount()"
+              (ngModelChange)="topUpAmount.set(+$event)"
+              [min]="paymentStatus().requiredTopUp || 1000"
+              max="10000000"
+              step="1000"
+              placeholder="Enter amount"
+              [disabled]="loading()"
+            />
+            <small class="form-hint">Minimum required: {{ formatCurrency(paymentStatus().requiredTopUp || 1000) }}</small>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button (click)="closeTopUpModal()" class="btn btn-secondary" [disabled]="loading()">Cancel Payment</button>
+          <button (click)="handleTopUp()" class="btn btn-primary topup-btn" [disabled]="loading() || topUpAmount() <= 0">
+            {{ loading() ? '⏳ Processing...' : '💰 Add ' + formatCurrency(topUpAmount()) + ' & Continue' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
+
+<app-toast-message [message]="message()" (close)="clearMessage()" />
+<app-loading-spinner [loading]="loading()" message="Processing..." />

@@ -1,0 +1,89 @@
+<div class="company-container">
+  <!-- Info Section for All Companies -->
+  @if (companyId()) {
+    <!-- Single company selected: show only that company card -->
+    @for (company of selectedCompanyList; track company.id) {
+      <div class="company-card-list" style="display: flex; gap: 32px; overflow-x: auto; padding-bottom: 24px;">
+        <div class="company-card" style="background: #fff; border-radius: 16px; box-shadow: 0 2px 8px #e0e7ff; min-width: 320px; padding: 28px 24px; display: flex; flex-direction: column; align-items: flex-start;">
+          <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 12px;">
+            <div class="company-icon" style="width: 48px; height: 48px; border-radius: 50%; background: #e3f0ff; display: flex; align-items: center; justify-content: center; font-size: 2em; font-weight: 700; color: #1976d2;">
+              {{ company.name?.charAt(0) || '?' }}
+            </div>
+            <div>
+              <div style="font-size: 1.2em; font-weight: 700;">{{ company.name || 'Unnamed' }}</div>
+              <span class="status-badge" [ngStyle]="{color: company.mainAccount?.status === 'ACTIVE' ? '#28a745' : '#dc3545', 'font-weight': 'bold', 'font-size': '0.95em'}">
+                {{ company.mainAccount?.status || 'UNKNOWN' }}
+              </span>
+            </div>
+          </div>
+          <div style="font-size: 1.1em; margin-bottom: 8px;">
+            <b>Balance:</b> <span [ngStyle]="{color: company.mainAccount?.currentBalance >= 0 ? '#28a745' : '#dc3545', 'font-weight': 'bold'}">{{ formatCurrency(company.mainAccount?.currentBalance ?? 0) }}</span>
+          </div>
+          <div style="font-size: 0.95em; color: #666; margin-bottom: 8px;">
+            <b>Account #:</b> <span class="mono">{{ company.mainAccount?.accountNumber ?? '-' }}</span>
+          </div>
+          <div style="font-size: 0.95em; color: #666; margin-bottom: 8px;">
+            <b>Branch:</b> {{ company.mainAccount?.branchName ?? '-' }}
+          </div>
+          <button (click)="viewAccount(company.id)" style="margin-top: auto; background: #1976d2; color: #fff; border: none; border-radius: 8px; padding: 8px 18px; font-weight: 600; cursor: pointer;">
+            View Account
+          </button>
+        </div>
+      </div>
+    }
+  } @else {
+    <!-- All companies: show info section, all cards, and system summary -->
+    <div class="info-section" style="background: #e3f0ff; border: 1px solid #b3d1ff; border-radius: 8px; padding: 18px 24px; margin-bottom: 24px; display: flex; align-items: center; gap: 16px;">
+      <span style="font-size: 24px; color: #1976d2;">&#8505;</span>
+      <div style="font-size: 16px; color: #1976d2;">
+        You are viewing the <strong>system-wide</strong> company account overview.<br>
+        Select a specific company from the dropdown above to view its account details.
+      </div>
+    </div>
+    @if (hasCompanies()) {
+      <div class="company-card-list" style="display: flex; gap: 32px; overflow-x: auto; padding-bottom: 24px;">
+        @for (company of companies; track company.id) {
+          <div class="company-card" style="background: #fff; border-radius: 16px; box-shadow: 0 2px 8px #e0e7ff; min-width: 320px; padding: 28px 24px; display: flex; flex-direction: column; align-items: flex-start;">
+            <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 12px;">
+              <div class="company-icon" style="width: 48px; height: 48px; border-radius: 50%; background: #e3f0ff; display: flex; align-items: center; justify-content: center; font-size: 2em; font-weight: 700; color: #1976d2;">
+                {{ company.name?.charAt(0) || '?' }}
+              </div>
+              <div>
+                <div style="font-size: 1.2em; font-weight: 700;">{{ company.name || 'Unnamed' }}</div>
+                <span class="status-badge" [ngStyle]="{color: company.mainAccount?.status === 'ACTIVE' ? '#28a745' : '#dc3545', 'font-weight': 'bold', 'font-size': '0.95em'}">
+                  {{ company.mainAccount?.status || 'UNKNOWN' }}
+                </span>
+              </div>
+            </div>
+            <div style="font-size: 1.1em; margin-bottom: 8px;">
+              <b>Balance:</b> <span [ngStyle]="{color: (company.mainAccount?.currentBalance ?? 0) >= 0 ? '#28a745' : '#dc3545', 'font-weight': 'bold'}">{{ formatCurrency(company.mainAccount?.currentBalance ?? 0) }}</span>
+            </div>
+            <div style="font-size: 0.95em; color: #666; margin-bottom: 8px;">
+              <b>Account #:</b> <span class="mono">{{ company.mainAccount?.accountNumber ?? '-' }}</span>
+            </div>
+            <div style="font-size: 0.95em; color: #666; margin-bottom: 8px;">
+              <b>Branch:</b> {{ company.mainAccount?.branchName ?? '-' }}
+            </div>
+            <button (click)="viewAccount(company.id)" style="margin-top: auto; background: #1976d2; color: #fff; border: none; border-radius: 8px; padding: 8px 18px; font-weight: 600; cursor: pointer;">
+              View Account
+            </button>
+          </div>
+        }
+      </div>
+      <div class="system-summary-card" style="background: #f6f8fa; border-radius: 10px; box-shadow: 0 2px 8px #e0e7ff; padding: 20px 32px; font-size: 1.1em; font-weight: 600; margin-top: 12px;">
+        <div><b>Total Companies:</b> {{ companies.length }}</div>
+        <div><b>System Total Balance:</b> {{ formatCurrency(systemBalance) }}</div>
+      </div>
+    } @else {
+      <div class="company-card" style="background: #fff; border-radius: 12px; box-shadow: 0 2px 8px #e0e7ff; padding: 48px 48px; text-align: center; color: #888; font-size: 1.2em; margin: 0 auto;">
+        <span style="font-size: 2em;">&#128711;</span>
+        <div>No companies found.<br>Please check your data or add a company.</div>
+      </div>
+    }
+  }
+
+
+  <!-- Loading and Error States -->
+  <app-loading-spinner [loading]="loading()" message="Loading company info..." />
+  <app-toast-message [message]="message()" (close)="clearMessage()" />
+</div>
