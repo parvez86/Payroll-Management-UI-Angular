@@ -56,10 +56,12 @@ pnpm-debug.log*
 # =============================================================================
 
 # IDE files (project-wide)
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
+# .vscode/*
+# !.vscode/extensions.json
+# !.vscode/settings.json
+.vscode/
 .idea/
+
 *.iml
 *.iws
 *.ipr
