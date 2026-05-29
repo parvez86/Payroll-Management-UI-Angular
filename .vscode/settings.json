@@ -1,16 +1,23 @@
 {
-    "chat.checkpoints.enabled": false,
-    "chat.customAgentInSubagent.enabled": false,
-    "chat.commandCenter.enabled": false,
-    "editor.formatOnPaste": true,
-    "editor.autoIndentOnPaste": true,
+  "editor.formatOnSave": true,
 
-    "github.copilot.nextEditSuggestions.enabled": true,
-    "github.copilot.chat.edits.temporalContext.enabled": true,
-    "github.copilot.chat.editor.temporalContext.enabled": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
 
-    "github.copilot.editor.inlineSuggest.enable": true,
-    "github.copilot.chat.inlineDiff.enabled": true,
-    "github.copilot.chat.enableFileActions": true,
-    "github.copilot.codeActions.enabled": true
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+
+  "eslint.validate": [
+    "javascript",
+    "typescript",
+    "html"
+  ],
+
+  "files.exclude": {
+    "**/.angular": true,
+    "**/dist": true,
+    "**/node_modules": true
+  },
+
+  "typescript.tsdk": "node_modules/typescript/lib"
 }
