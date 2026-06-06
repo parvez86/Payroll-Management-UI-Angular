@@ -1,6 +1,7 @@
 // Cleaned up: all code before imports removed
-import { Injectable, signal, computed } from '@angular/core';
-import type { UserProfile } from '../models/api.types';
+import { Injectable, signal, computed, inject } from '@angular/core';
+import type { UserProfile, UserPreferences } from '../models/api.types';
+import { PreferencesService } from './preferences.service';
 
 /**
  * Centralized service for user context and role-based access control
@@ -11,6 +12,8 @@ import type { UserProfile } from '../models/api.types';
 })
 export class UserContextService {
   private userProfile = signal<UserProfile | null>(null);
+  private userPreferences = signal<UserPreferences | null>(null);
+  preferencesService = inject(PreferencesService);  // Public so dashboard can access it for loading prefs
   
   // Core user properties
   userRole = computed(() => this.userProfile()?.user?.role || null);
@@ -47,6 +50,13 @@ export class UserContextService {
   isEmployer = computed(() => this.userRole() === 'EMPLOYER');
   isEmployee = computed(() => this.userRole() === 'EMPLOYEE');
   
+  // Preferences
+  selectedCompanyId = computed(() => this.userPreferences()?.selectedCompanyId || null);
+  selectedCompanyName = computed(() => this.userPreferences()?.selectedCompanyName || null);
+  selectedScope = computed(() => this.userPreferences()?.selectedScope || 'GLOBAL');
+  theme = computed(() => this.userPreferences()?.theme || 'LIGHT');
+  language = computed(() => this.userPreferences()?.language || 'en');
+  
   // Grade info (for EMPLOYEE) - Note: grade is not in User type, needs to be fetched from Employee endpoint
   // Storing grade rank separately when employee is loaded
   private gradeRankSignal = signal<number | null>(null);
@@ -80,6 +90,24 @@ export class UserContextService {
       console.error('Failed to parse user profile:', e);
       this.userProfile.set(null);
     }
+    
+    // Load preferences
+    const prefsStr = window.localStorage.getItem('userPreferences');
+    if (prefsStr) {
+      try {
+        const prefs = JSON.parse(prefsStr);
+        this.userPreferences.set(prefs);
+        console.log('⚙️ User preferences loaded:', {
+          selectedCompanyId: prefs?.selectedCompanyId,
+          selectedScope: prefs?.selectedScope,
+          theme: prefs?.theme,
+          language: prefs?.language
+        });
+      } catch (e) {
+        console.error('Failed to parse user preferences:', e);
+        this.userPreferences.set(null);
+      }
+    }
   }
   
   /**
@@ -96,6 +124,7 @@ export class UserContextService {
    */
   clearProfile(): void {
     this.userProfile.set(null);
+    this.userPreferences.set(null);
     this.gradeRankSignal.set(null);
     console.log('👤 User context cleared');
   }
@@ -105,6 +134,13 @@ export class UserContextService {
    */
   getProfile(): UserProfile | null {
     return this.userProfile();
+  }
+  
+  /**
+   * Get raw preferences object
+   */
+  getPreferences(): UserPreferences | null {
+    return this.userPreferences();
   }
   
   /**
@@ -128,6 +164,40 @@ export class UserContextService {
       window.localStorage.setItem('userProfile', JSON.stringify(profile));
     }
     console.log('👤 Company context updated:', { companyIds });
+  }
+  
+  /**
+   * Update user preferences in signal and localStorage
+   */
+  updatePreferences(preferences: Partial<UserPreferences>): void {
+    const current = this.userPreferences();
+    if (!current) return;
+    const updated = { ...current, ...preferences };
+    this.userPreferences.set(updated);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem('userPreferences', JSON.stringify(updated));
+    }
+    console.log('⚙️ Preferences updated:', preferences);
+  }
+  
+  /**
+   * Save selected company to both preferences and localStorage
+   */
+  setSelectedCompany(companyId: string | null, companyName?: string | null): void {
+    this.updatePreferences({
+      selectedCompanyId: companyId,
+      selectedCompanyName: companyName || null,
+      selectedScope: companyId ? 'COMPANY' : 'GLOBAL'
+    });
+    
+    // Also save to localStorage for quick access
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (companyId) {
+        window.localStorage.setItem('selectedCompanyId', companyId);
+      } else {
+        window.localStorage.removeItem('selectedCompanyId');
+      }
+    }
   }
   
   // Permission helpers

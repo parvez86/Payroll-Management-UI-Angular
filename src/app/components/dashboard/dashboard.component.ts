@@ -27,6 +27,7 @@ export class DashboardComponent implements OnInit {
   message = signal<string>('');
   userProfile = signal<UserProfile | null>(null);
   employees = signal<Employee[]>([]);
+  companiesLoaded = signal<boolean>(false);  // Track when companies are ready
   authService = inject(AuthService);
   employeeService = inject(EmployeeService);
   companyService = inject(CompanyService);
@@ -55,13 +56,80 @@ export class DashboardComponent implements OnInit {
   });
 
   ngOnInit() {
-    this.checkAuth();
     if (this.authService?.isAuthenticated() && window.localStorage.getItem('userProfile')) {
-      this.initializeCompanySelection();
-      this.loadAllCompaniesForNavbar(); // Load companies immediately for navbar balance
-      this.loadInitialData();
+      // Load user profile from localStorage (already cached from login)
+      const profileStr = typeof window !== 'undefined' ? window.localStorage.getItem('userProfile') : null;
+      if (profileStr) {
+        try {
+          const profile = JSON.parse(profileStr);
+          this.userProfile?.set(profile);
+          this.userContext?.refreshProfile();
+        } catch (e) {
+          console.error('Failed to parse profile:', e);
+        }
+      }
+      
+      // STEP 1: Load preferences from backend FIRST
+      // This ensures PreferencesService has fresh cached values
+      console.log('[DASHBOARD] Step 1: Loading user preferences from backend');
+      this.userContext.preferencesService?.getUserPreferences().subscribe({
+        next: (prefs) => {
+          console.log('[DASHBOARD] ✅ Preferences loaded from backend:', { scope: prefs.selectedScope, company: prefs.selectedCompanyId, theme: prefs.theme, language: prefs.language });
+          this.userContext?.updatePreferences(prefs);
+          
+          // STEP 2: Load companies
+          console.log('[DASHBOARD] Step 2: Loading companies');
+          this.companyService?.getAllCompanies().subscribe({
+            next: (companies: any[]) => {
+              console.log('[DASHBOARD] ✅ Companies loaded:', companies.length, 'items');
+              if (!Array.isArray(companies)) companies = [];
+              this.companySelection?.companies.set(companies);
+              this.companiesLoaded.set(true);
+              
+              // STEP 3: Initialize company selection (now with fresh prefs + companies in memory)
+              console.log('[DASHBOARD] Step 3: Initializing company selection');
+              this.initializeCompanySelection();
+              
+              // STEP 4: Load initial data
+              console.log('[DASHBOARD] Step 4: Loading initial data');
+              this.loadInitialData();
+            },
+            error: (error: any) => {
+              console.error('[DASHBOARD] Failed to load companies:', error);
+              this.companiesLoaded.set(true);
+              this.initializeCompanySelection();
+              this.loadInitialData();
+            }
+          });
+        },
+        error: (error: any) => {
+          console.warn('[DASHBOARD] Failed to load preferences, continuing with defaults:', error);
+          // Continue anyway - will use cached defaults
+          this.companyService?.getAllCompanies().subscribe({
+            next: (companies: any[]) => {
+              console.log('[DASHBOARD] ✅ Companies loaded:', companies.length, 'items');
+              if (!Array.isArray(companies)) companies = [];
+              this.companySelection?.companies.set(companies);
+              this.companiesLoaded.set(true);
+              this.initializeCompanySelection();
+              this.loadInitialData();
+            },
+            error: (companyError: any) => {
+              console.error('[DASHBOARD] Failed to load companies:', companyError);
+              this.companiesLoaded.set(true);
+              this.initializeCompanySelection();
+              this.loadInitialData();
+            }
+          });
+        }
+      });
+      
+      // Restore last visited route
       this.restoreRouteState();
+    } else {
+      this.router?.navigate(['/login']);
     }
+    
     this.router?.events?.subscribe(() => {
       this.saveRouteState();
     });
@@ -88,18 +156,74 @@ export class DashboardComponent implements OnInit {
   }
 
   initializeCompanySelection() {
-    // Only restore if user is authenticated and not just logged in
+    // Called AFTER companies are loaded, so we can validate against actual company IDs
     const accessToken = typeof window !== 'undefined' ? window.localStorage.getItem('accessToken') : null;
-    if (!accessToken) return;
-    // If just logged in, use user context (primaryCompanyId)
-    const primaryCompanyId = this.userContext?.companyId();
-    if (primaryCompanyId) {
-      this.companySelection?.setSelectedCompany(primaryCompanyId);
-      window.localStorage.setItem('companyId', primaryCompanyId);
-    } else {
-      this.companySelection?.setSelectedCompany('');
-      window.localStorage.removeItem('companyId');
+    if (!accessToken) {
+      console.warn('[DASHBOARD-INIT] No access token, skipping initialization');
+      return;
     }
+    
+    console.log('[DASHBOARD-INIT] Starting company selection init...');
+    
+    // STEP 1: Ensure preferences are fully loaded from userContext
+    const userPrefs = this.userContext?.getPreferences();
+    console.log('[DASHBOARD-INIT] UserContext preferences:', userPrefs);
+    
+    // STEP 2: Try to restore from preferences first (backend-synced)
+    this.companySelection?.restoreFromPreferences();
+    let selectedCompanyId = this.companySelection?.selectedCompanyId();
+    
+    console.log('[DASHBOARD-INIT] After restoreFromPreferences:', selectedCompanyId);
+    console.log('[DASHBOARD-INIT] Preferences scope:', userPrefs?.selectedScope, 'Company ID in prefs:', userPrefs?.selectedCompanyId);
+    
+    // STEP 3: If no preference is set, initialize with primary company
+    if (!selectedCompanyId) {
+      const primaryCompanyId = this.userContext?.companyId();
+      console.log('[DASHBOARD-INIT] No preference selected, checking primary company:', primaryCompanyId);
+      
+      if (primaryCompanyId) {
+        // Verify this company actually exists in the loaded companies array
+        const companies = this.companySelection?.companies() || [];
+        const companyExists = companies.some((c: any) => c.id === primaryCompanyId);
+        
+        console.log('[DASHBOARD-INIT] Primary company exists in array?', companyExists, 'Companies count:', companies.length);
+        if (companies.length > 0) {
+          console.log('[DASHBOARD-INIT] Available companies:', companies.map((c: any) => ({ id: c.id, name: c.name })));
+        }
+        
+        if (companyExists) {
+          this.companySelection?.setSelectedCompany(primaryCompanyId);
+          window.localStorage.setItem('companyId', primaryCompanyId);
+          console.log('✅ [DASHBOARD-INIT] Set to primary company:', primaryCompanyId);
+        } else {
+          console.warn('⚠️ [DASHBOARD-INIT] Primary company NOT in loaded companies array. Using All Companies.');
+          this.companySelection?.setSelectedCompany('');
+          window.localStorage.removeItem('companyId');
+        }
+      } else {
+        this.companySelection?.setSelectedCompany('');
+        window.localStorage.removeItem('companyId');
+        console.log('[DASHBOARD-INIT] No primary company found, set to All Companies');
+      }
+    } else {
+      // STEP 4: Verify the restored company exists
+      const companies = this.companySelection?.companies() || [];
+      const companyExists = companies.some((c: any) => c.id === selectedCompanyId);
+      
+      console.log('[DASHBOARD-INIT] Restored company exists in array?', companyExists, 'Company ID:', selectedCompanyId, 'Companies count:', companies.length);
+      if (companies.length > 0) {
+        console.log('[DASHBOARD-INIT] Available companies:', companies.map((c: any) => ({ id: c.id, name: c.name })));
+      }
+      
+      if (!companyExists) {
+        console.warn('⚠️ [DASHBOARD-INIT] Restored company NOT in array. Resetting to All Companies.');
+        this.companySelection?.setSelectedCompany('');
+      }
+    }
+    
+    console.log('[DASHBOARD-INIT] Final selectedCompanyId:', this.companySelection?.selectedCompanyId());
+    console.log('[DASHBOARD-INIT] Final selectedScope:', this.companySelection?.selectedCompanyId() ? 'COMPANY' : 'GLOBAL');
+    console.log('[DASHBOARD-INIT] Select element [value] will show:', this.companySelection?.selectedCompanyId() || '(empty - will show All)');
   }
 
   checkAuth() {
@@ -139,22 +263,10 @@ export class DashboardComponent implements OnInit {
     }
   }
 
+  // DEPRECATED: Companies are now loaded in ngOnInit before initialization
+  // Kept for reference, but ngOnInit handles this now
   loadAllCompaniesForNavbar() {
-    // Always load companies for navbar balance and dropdown (regardless of selected company)
-    this.companyService?.getAllCompanies().subscribe({
-      next: (companies: any[]) => {
-        console.log('📦 Raw companies received:', companies);
-        if (!Array.isArray(companies)) {
-          console.warn('⚠️ Companies is not an array:', companies);
-          companies = [];
-        }
-        this.companySelection?.companies.set(companies);
-        console.log('✅ All companies loaded for navbar balance:', companies.length, 'companies:', companies);
-      },
-      error: (error: any) => {
-        console.error('Failed to load companies:', error);
-      }
-    });
+    console.warn('[DASHBOARD] loadAllCompaniesForNavbar() deprecated - companies loaded in ngOnInit()');
   }
 
   loadInitialData() {
@@ -256,13 +368,26 @@ export class DashboardComponent implements OnInit {
   }
 
   getRoleDescription(): string {
+    const selectedId = this.companySelection?.selectedCompanyId();
+    const companies = this.companySelection?.companies() || [];
+    const selectedCompany = companies.find((c: any) => c.id === selectedId);
+    
+    let companyContext = '';
+    if (this.userContext?.isAdmin()) {
+      if (selectedId) {
+        companyContext = ` (Currently viewing: ${selectedCompany?.name || 'Unknown Company'})`;
+      } else {
+        companyContext = ' (Currently viewing: All Companies)';
+      }
+    }
+    
     switch(this.userContext?.userRole()) {
       case 'ADMIN':
-        return 'You have system-wide access to all companies and employees. Use the company selector to view specific company data.';
+        return 'You have system-wide access to all companies and employees. Use the company selector to view specific company data.' + companyContext;
       case 'EMPLOYER':
-        return 'You can manage your company employees and process payroll for your organization.';
+        return 'You can manage your company employees and process payroll for your organization.' + companyContext;
       case 'EMPLOYEE':
-        return 'You can view your salary information and manage your team members (downstream employees).';
+        return 'You can view your salary information and manage your team members (downstream employees).' + companyContext;
       default:
         return '';
     }

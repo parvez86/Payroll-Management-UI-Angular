@@ -224,3 +224,22 @@ export interface TransactionTransferResponse {
   message?: string;
   success?: boolean;
 }
+
+// User Preferences
+export interface UserPreferences {
+  userId: string;
+  selectedScope: 'GLOBAL' | 'COMPANY';
+  selectedCompanyId: string | null;
+  selectedCompanyName: string | null;
+  theme: 'LIGHT' | 'DARK';
+  language: string;
+  updatedAt: string;
+}
+
+export interface UpdatePreferencesRequest {
+  selectedScope?: 'GLOBAL' | 'COMPANY';
+  selectedCompanyId?: string | null;
+  selectedCompanyName?: string | null;
+  theme?: 'LIGHT' | 'DARK';
+  language?: string;
+}

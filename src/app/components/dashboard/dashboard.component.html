@@ -5,15 +5,21 @@
       @if (isAdmin()) {
         <div class="company-selector">
           <label class="selector-label">🏢</label>
-          <select 
-            [value]="companySelection.selectedCompanyId()" 
-            (change)="onCompanyChange($any($event.target).value)"
-            class="company-select">
-            <option value="">All</option>
-            @for (company of companies(); track company.id) {
-              <option [value]="company.id">{{ company.name }}</option>
-            }
-          </select>
+          @if (companiesLoaded()) {
+            <select 
+              [value]="companySelection.selectedCompanyId()" 
+              (change)="onCompanyChange($any($event.target).value)"
+              class="company-select">
+              <option value="">All</option>
+              @for (company of companies(); track company.id) {
+                <option [value]="company.id">{{ company.name }}</option>
+              }
+            </select>
+          } @else {
+            <select class="company-select" disabled>
+              <option>Loading...</option>
+            </select>
+          }
         </div>
       }
       <div class="company-balance" [class.negative]="getCurrentBalance() < 0" [title]="balanceTooltip()">

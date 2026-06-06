@@ -8,8 +8,10 @@ import type {
   LoginRequest, 
   LoginResponse, 
   UserProfile,
-  User
+  User,
+  UserPreferences
 } from '../models/api.types';
+import { PreferencesService } from './preferences.service';
 
 @Injectable({
   providedIn: 'root'
@@ -17,6 +19,7 @@ import type {
 export class AuthService {
   private http = inject(HttpClient);
   private apiUrl = environment.apiUrl;
+  private preferencesService = inject(PreferencesService);
 
   login(credentials: LoginRequest): Observable<LoginResponse> {
     console.log('🚀 Making login request...');
@@ -45,7 +48,7 @@ export class AuthService {
         // Call /me to get user profile
         console.log('🔄 Calling /me...');
         return this.getCurrentUserProfile().pipe(
-          map(userProfile => {
+          switchMap(userProfile => {
             // Store user profile and all necessary data
             if (typeof window !== 'undefined' && window.localStorage) {
               window.localStorage.setItem('userProfile', JSON.stringify(userProfile));
@@ -63,13 +66,46 @@ export class AuthService {
             }
             console.log('✅ User stored:', userProfile.user, 'Companies:', userProfile.companyIds || [userProfile.companyId], 'BizId:', userProfile.bizId);
             
-            return {
-              token: loginData.accessToken,
-              refreshToken: loginData.refreshToken,
-              tokenType: loginData.tokenType || 'Bearer',
-              expiresIn: loginData.expiresIn || 3600,
-              user: userProfile.user
-            };
+            // Now fetch preferences
+            console.log('🔄 Fetching user preferences...');
+            return this.preferencesService.getUserPreferences().pipe(
+              map(preferences => {
+                console.log('✅ Preferences loaded successfully:', {
+                  scope: preferences.selectedScope,
+                  selectedCompanyId: preferences.selectedCompanyId,
+                  selectedCompanyName: preferences.selectedCompanyName,
+                  theme: preferences.theme,
+                  language: preferences.language
+                });
+                if (typeof window !== 'undefined' && window.localStorage) {
+                  window.localStorage.setItem('userPreferences', JSON.stringify(preferences));
+                  console.log('💾 Preferences stored in localStorage');
+                  // Set selected company from preferences if available
+                  if (preferences.selectedCompanyId) {
+                    window.localStorage.setItem('selectedCompanyId', preferences.selectedCompanyId);
+                    console.log('💾 Selected company stored in localStorage:', preferences.selectedCompanyId);
+                  }
+                }
+                return {
+                  token: loginData.accessToken,
+                  refreshToken: loginData.refreshToken,
+                  tokenType: loginData.tokenType || 'Bearer',
+                  expiresIn: loginData.expiresIn || 3600,
+                  user: userProfile.user
+                };
+              }),
+              catchError(error => {
+                console.error('⚠️ Failed to load preferences, continuing without them:', error);
+                // Continue even if preferences fail to load - use defaults
+                return of({
+                  token: loginData.accessToken,
+                  refreshToken: loginData.refreshToken,
+                  tokenType: loginData.tokenType || 'Bearer',
+                  expiresIn: loginData.expiresIn || 3600,
+                  user: userProfile.user
+                });
+              })
+            );
           }),
           catchError(error => {
             console.error('❌ /me failed:', error);

@@ -386,9 +386,25 @@ export class PayrollProcessComponent implements OnInit {
             this.batchStatus.set(batch.payrollStatus || batch.status || 'PENDING');
             this.payrollMonth.set(batch.payrollMonth || 'N/A');
             this.paymentStatus.set({ totalPaid: batch.executedAmount?.amount || 0, requiredTopUp: 0 });
-            // Reload company balance
+            
+            // Step 1: Reload local company balance
             this.loadCompany(selectedCompanyId);
-            // Load batch items
+            
+            // Step 2: SYNC with global companies array
+            if (selectedCompanyId) {
+              this.companyService.getCompany(selectedCompanyId).subscribe({
+                next: (updatedCompany: any) => {
+                  const currentCompanies = this.companySelection.companies();
+                  const updatedCompanies = currentCompanies.map((c: any) => 
+                    c.id === selectedCompanyId ? updatedCompany : c
+                  );
+                  this.companySelection.companies.set(updatedCompanies);
+                  console.log('🔄 [SYNC] Global companies array synced after batch creation');
+                }
+              });
+            }
+            
+            // Step 3: Load batch items
             let employeeId: string | undefined = undefined;
             const userStr = typeof window !== 'undefined' && window.localStorage ? window.localStorage.getItem('userProfile') : null;
             if (userStr) {
@@ -475,8 +491,31 @@ export class PayrollProcessComponent implements OnInit {
           
           console.log('✅ Payroll batch processed:', response);
           
-          // Reload balances and batch info
-          this.loadCompany(this.companySelection.selectedCompanyId());
+          // CRITICAL: Reload and sync balances across all components
+          const selectedCompanyId = this.companySelection.selectedCompanyId();
+          
+          // Step 1: Reload local company balance (for this component)
+          this.loadCompany(selectedCompanyId);
+          
+          // Step 2: SYNC with global companies array to update company-account and other tabs
+          if (selectedCompanyId) {
+            this.companyService.getCompany(selectedCompanyId).subscribe({
+              next: (updatedCompany: any) => {
+                // Update the global companies array with fresh balance
+                const currentCompanies = this.companySelection.companies();
+                const updatedCompanies = currentCompanies.map((c: any) => 
+                  c.id === selectedCompanyId ? updatedCompany : c
+                );
+                this.companySelection.companies.set(updatedCompanies);
+                console.log('🔄 [SYNC] Global companies array updated with new balance:', updatedCompany.mainAccount.currentBalance);
+              },
+              error: (err) => {
+                console.warn('⚠️ Failed to sync company balance to global state:', err);
+              }
+            });
+          }
+          
+          // Step 3: Reload batch items for display
           let employeeId: string | undefined = undefined;
           const userStr = typeof window !== 'undefined' && window.localStorage ? window.localStorage.getItem('userProfile') : null;
           if (userStr) {
@@ -487,7 +526,7 @@ export class PayrollProcessComponent implements OnInit {
               }
             } catch {}
           }
-          this.loadLastBatch(this.companySelection.selectedCompanyId(), employeeId);
+          this.loadLastBatch(selectedCompanyId, employeeId);
         },
         error: (error: any) => {
           console.error('❌ Failed to process payroll:', error);
@@ -564,17 +603,33 @@ export class PayrollProcessComponent implements OnInit {
       next: (response: any) => {
         console.log('✅ Top-up successful:', response);
         
+        const selectedCompanyId = this.companySelection.selectedCompanyId();
+        
         // Update balance from response or reload
         if (response && 'newBalance' in response) {
           this.companyBalance.set(response.newBalance);
         } else {
           // Reload company data to get updated balance
-          this.companyService.getCompany(this.companySelection.selectedCompanyId()).subscribe({
+          this.companyService.getCompany(selectedCompanyId).subscribe({
             next: (company: any) => {
               this.companyBalance.set(company.mainAccount.currentBalance);
               console.log('✅ Balance reloaded:', formatCurrency(company.mainAccount.currentBalance));
             },
             error: (err: any) => console.error('Failed to reload balance:', err)
+          });
+        }
+        
+        // SYNC with global companies array so company-account tab gets updated
+        if (selectedCompanyId) {
+          this.companyService.getCompany(selectedCompanyId).subscribe({
+            next: (updatedCompany: any) => {
+              const currentCompanies = this.companySelection.companies();
+              const updatedCompanies = currentCompanies.map((c: any) => 
+                c.id === selectedCompanyId ? updatedCompany : c
+              );
+              this.companySelection.companies.set(updatedCompanies);
+              console.log('🔄 [SYNC] Global companies array updated after top-up');
+            }
           });
         }
         
